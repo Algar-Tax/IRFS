@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard BI - Gestão de Contratos</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header fixo -->
+        <header class="app-header">
+            <div class="header-left">
+                <h1 class="app-title">Dashboard Contratos</h1>
+            </div>
+            <div class="header-right">
+                <input type="file" id="fileInput" accept=".xlsx,.xls" style="display: none;">
+                <button class="btn-upload" id="uploadBtn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7,10 12,15 17,10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    Importar Excel
+                </button>
+            </div>
+        </header>
+
+        <!-- Layout principal -->
+        <div class="app-layout">
+            <!-- Sidebar de filtros na esquerda -->
+            <aside class="sidebar-filters">
+                <div class="sidebar-header">
+                    <h3>Filtros</h3>
+                    <button class="btn-reset" id="resetFilters">Limpar</button>
+                </div>
+                
+                <div class="filter-group">
+                    <label class="filter-label">Tipo de Contrato</label>
+                    <select id="typeFilter" class="filter-select">
+                        <option value="all">Todos os Tipos</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label class="filter-label">Status</label>
+                    <select id="statusFilter" class="filter-select">
+                        <option value="all">Todos os Status</option>
+                        <option value="vencidos">Vencidos</option>
+                        <option value="1semana">Vence em 1 semana</option>
+                        <option value="1mes">Vence em 1 mês</option>
+                        <option value="2meses">Vence em 2 meses</option>
+                        <option value="3meses">Vence em 3 meses</option>
+                        <option value="futuros">Futuros</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label class="filter-label">Empresa</label>
+                    <select id="companyFilter" class="filter-select">
+                        <option value="all">Todas as Empresas</option>
+                    </select>
+                </div>
+
+
+            </aside>
+            
+            <!-- Conteúdo principal -->
+            <main class="main-content">
+                <!-- Estado de carregamento -->
+                <div class="loading-state" id="loadingState">
+                    <div class="loading-spinner"></div>
+                    <p>Carregando dados...</p>
+                </div>
+
+                <!-- Estado vazio -->
+                <div class="empty-state" id="emptyState">
+                    <div class="empty-icon">
+                        <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14,2 14,8 20,8"></polyline>
+                            <line x1="16" y1="13" x2="8" y2="13"></line>
+                            <line x1="16" y1="17" x2="8" y2="17"></line>
+                        </svg>
+                    </div>
+                    <h2>Importe sua planilha Excel</h2>
+                    <p>Selecione um arquivo Excel para começar a análise dos contratos</p>
+                    <button class="btn-primary" id="emptyUploadBtn">Importar Arquivo</button>
+                </div>
+
+                <!-- Dashboard principal -->
+                <div class="dashboard-content" id="dashboardContent" style="display: none;">
+                    <!-- Cards de estatísticas -->
+                    <section class="stats-section">
+                        <div class="stat-card" data-filter="all">
+                            <div class="stat-icon">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14,2 14,8 20,8"></polyline>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-number" id="totalContractsCard">0</span>
+                                <span class="stat-text">Total de Contratos</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card danger" data-filter="vencidos">
+                            <div class="stat-icon">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12,6 12,12 16,14"></polyline>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-number" id="expiredContractsCard">0</span>
+                                <span class="stat-text">Contratos Vencidos</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card warning" data-filter="30dias">
+                            <div class="stat-icon">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                                    <path d="M12 9v4"></path>
+                                    <path d="m12 17 .01 0"></path>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-number" id="soonExpiringCard">0</span>
+                                <span class="stat-text">Vencendo em 30 dias</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card success" data-filter="ativos">
+                            <div class="stat-icon">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="20,6 9,17 4,12"></polyline>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-number" id="activeContractsCard">0</span>
+                                <span class="stat-text">Contratos Ativos</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Seção de timeline -->
+                    <section class="timeline-section">
+                        <div class="section-header">
+                            <h3>Timeline de Contratos</h3>
+                            <div class="timeline-filters">
+                                <button class="timeline-filter active" data-filter="all">Todos</button>
+                                <button class="timeline-filter" data-filter="active">Ativos</button>
+                                <button class="timeline-filter" data-filter="expiring">Vencendo</button>
+                            </div>
+                        </div>
+                        <div class="timeline-container" id="timelineContainer">
+                            <!-- Timeline items serão gerados aqui -->
+                        </div>
+                    </section>
+
+                    <!-- Seção de gráficos -->
+                    <section class="charts-section">
+                        <div class="chart-card">
+                            <div class="chart-header">
+                                <h3>Vencimentos por Período</h3>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="expirationChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="chart-card">
+                            <div class="chart-header">
+                                <h3>Distribuição por Tipo</h3>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="typeChart"></canvas>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Seção da tabela -->
+                    <section class="table-section">
+                        <div class="table-header">
+                            <h3>Lista de Contratos</h3>
+                            <div class="table-controls">
+                                <input type="text" id="tableSearch" placeholder="Buscar contratos..." class="search-input">
+                                <button class="btn-secondary" id="exportBtn">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="7,10 12,15 17,10"></polyline>
+                                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                                    </svg>
+                                    Exportar CSV
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-wrapper">
+                            <table class="data-table" id="dataTable">
+                                <thead>
+                                    <tr>
+                                        <th data-sort="empresa">Empresa</th>
+                                        <th data-sort="contrato">Contrato</th>
+                                        <th data-sort="tipo">Tipo</th>
+                                        <th data-sort="denominacao">Denominação</th>
+                                        <th data-sort="inicio">Início</th>
+                                        <th data-sort="fim">Fim</th>
+                                        <th data-sort="status">Status</th>
+                                        <th data-sort="dias">Dias para Vencer</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tableBody">
+                                    <!-- Linhas da tabela serão geradas aqui -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="charts.js"></script>
+    <script src="timeline-table.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
