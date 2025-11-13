@@ -1,4 +1,3 @@
-// Timeline and Table Module - Gestão de Timeline e Tabela do Dashboard
 class TimelineTableManager {
     constructor() {
         this.currentSort = { column: null, direction: 'asc' };
@@ -6,14 +5,12 @@ class TimelineTableManager {
     }
 
     bindEvents() {
-        // Timeline filter handlers
         document.querySelectorAll('.timeline-filter').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 this.filterTimeline(e.target.dataset.filter);
             });
         });
 
-        // Table search handler
         const searchInput = document.getElementById('searchInput');
         if (searchInput) {
             searchInput.addEventListener('input', (e) => {
@@ -21,14 +18,12 @@ class TimelineTableManager {
             });
         }
 
-        // Table sort handlers
         document.querySelectorAll('th[data-sort]').forEach(th => {
             th.addEventListener('click', (e) => {
                 this.sortTable(e.target.dataset.sort);
             });
         });
 
-        // Export button handler
         const exportBtn = document.getElementById('exportBtn');
         if (exportBtn) {
             exportBtn.addEventListener('click', () => {
@@ -37,7 +32,6 @@ class TimelineTableManager {
         }
     }
 
-    // Renderizar timeline de contratos
     renderTimeline(filteredData) {
         const container = document.getElementById('timelineContainer');
         if (!container) return;
@@ -46,7 +40,6 @@ class TimelineTableManager {
         
         let timelineData = [...filteredData];
         
-        // Aplicar filtro específico da timeline
         if (filter === 'active') {
             timelineData = timelineData.filter(item => item.diasParaVencer > 0);
         } else if (filter === 'expiring') {
@@ -55,7 +48,6 @@ class TimelineTableManager {
             timelineData = timelineData.filter(item => item.diasParaVencer < 0);
         }
         
-        // Ordenar por data de vencimento (mais próximos primeiro)
         timelineData.sort((a, b) => {
             if (a.fim && b.fim) {
                 return new Date(a.fim) - new Date(b.fim);
@@ -63,7 +55,6 @@ class TimelineTableManager {
             return 0;
         });
         
-        // Limitar a 20 itens para performance
         const displayData = timelineData.slice(0, 20);
         
         if (displayData.length === 0) {
@@ -107,7 +98,6 @@ class TimelineTableManager {
         }).join('');
     }
 
-    // Renderizar tabela de contratos
     renderTable(filteredData) {
         const tbody = document.getElementById('tableBody');
         if (!tbody) return;
@@ -162,22 +152,18 @@ class TimelineTableManager {
             `;
         }).join('');
         
-        // Atualizar contador de resultados
         this.updateResultsCounter(filteredData.length);
     }
 
-    // Filtrar timeline por categoria
     filterTimeline(filter) {
         document.querySelectorAll('.timeline-filter').forEach(btn => btn.classList.remove('active'));
         document.querySelector(`.timeline-filter[data-filter="${filter}"]`)?.classList.add('active');
         
-        // Re-renderizar timeline se os dados estiverem disponíveis
         if (window.dashboard && window.dashboard.filteredData) {
             this.renderTimeline(window.dashboard.filteredData);
         }
     }
 
-    // Buscar na tabela
     searchTable(query) {
         const rows = document.querySelectorAll('#tableBody tr');
         const searchTerm = query.toLowerCase().trim();
@@ -200,7 +186,6 @@ class TimelineTableManager {
         this.updateResultsCounter(visibleCount);
     }
 
-    // Ordenar tabela por coluna
     sortTable(column) {
         if (!window.dashboard || !window.dashboard.filteredData) return;
         
@@ -211,7 +196,6 @@ class TimelineTableManager {
             let aVal = a[column];
             let bVal = b[column];
             
-            // Tratamento especial para diferentes tipos de dados
             if (column === 'inicio' || column === 'fim') {
                 aVal = new Date(aVal);
                 bVal = new Date(bVal);
@@ -230,22 +214,19 @@ class TimelineTableManager {
             return direction === 'asc' ? comparison : -comparison;
         });
         
-        // Atualizar dados filtrados e re-renderizar
         window.dashboard.filteredData = sortedData;
         this.renderTable(sortedData);
         
-        // Atualizar indicadores visuais de ordenação
         this.updateSortIndicators(column, direction);
     }
 
-    // Exportar dados para CSV
     exportToCSV() {
         if (!window.dashboard || !window.dashboard.filteredData) {
             alert('Nenhum dado disponível para exportação');
             return;
         }
         
-        const headers = ['Empresa', 'Contrato', 'Tipo', 'Denominação', 'Início', 'Fim', 'Status', 'Dias para Vencer'];
+        const headers = ['Empresa', 'Contrato', 'Tipo', 'Denominação', 'Início', 'Fim', 'Status', 'Relevância', 'Dias para Vencer'];
         const rows = window.dashboard.filteredData.map(item => [
             item.empresa || '',
             item.contrato || '',
@@ -254,6 +235,7 @@ class TimelineTableManager {
             this.formatDate(item.inicio),
             this.formatDate(item.fim),
             this.getStatusText(item.categoria),
+            item.relevancia || '',
             item.diasParaVencer || 0
         ]);
         
@@ -261,7 +243,6 @@ class TimelineTableManager {
             row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')
         ).join('\n');
         
-        // Adicionar BOM para UTF-8
         const bom = '\uFEFF';
         const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
         
@@ -272,11 +253,9 @@ class TimelineTableManager {
         link.click();
         document.body.removeChild(link);
         
-        // Feedback visual
         this.showExportFeedback();
     }
 
-    // Utility Methods
     formatDate(date) {
         if (!date) return 'N/A';
         try {
@@ -349,14 +328,12 @@ class TimelineTableManager {
     }
 
     updateSortIndicators(column, direction) {
-        // Remover indicadores anteriores
         document.querySelectorAll('th[data-sort]').forEach(th => {
             th.classList.remove('sort-asc', 'sort-desc');
             const icon = th.querySelector('.sort-icon');
             if (icon) icon.remove();
         });
         
-        // Adicionar novo indicador
         const th = document.querySelector(`th[data-sort="${column}"]`);
         if (th) {
             th.classList.add(`sort-${direction}`);
@@ -395,7 +372,6 @@ class TimelineTableManager {
         }, 3000);
     }
 
-    // Método para limpar filtros de busca
     clearSearch() {
         const searchInput = document.getElementById('searchInput');
         if (searchInput) {
@@ -404,7 +380,6 @@ class TimelineTableManager {
         }
     }
 
-    // Método para resetar ordenação
     resetSort() {
         this.currentSort = { column: null, direction: 'asc' };
         this.updateSortIndicators('', '');
@@ -416,10 +391,8 @@ class TimelineTableManager {
     }
 }
 
-// Instância global do gerenciador de timeline e tabela
 window.timelineTableManager = new TimelineTableManager();
 
-// Adicionar estilos CSS para feedback de exportação
 const exportStyles = document.createElement('style');
 exportStyles.textContent = `
     .export-feedback {

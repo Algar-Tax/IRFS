@@ -1,10 +1,11 @@
-// Dashboard de Contratos - Sistema de Gestão de Contratos
 class ContractDashboard {
     constructor() {
         this.data = [];
         this.filteredData = [];
         this.originalFilteredData = [];
-        this.filters = { type: '', status: '', company: '' };
+        this.filters = { type: '', status: '', company: '', relevancia: '' };
+        this.applyFiltersDebounced = this.debounce(() => this.applyFilters(), 120);
+        this._renderScheduled = false;
         this.init();
         this.initializeModules();
     }
@@ -15,7 +16,6 @@ class ContractDashboard {
     }
 
     bindEvents() {
-        // Upload handlers
         document.getElementById('uploadBtn').addEventListener('click', () => {
             document.getElementById('fileInput').click();
         });
@@ -28,42 +28,43 @@ class ContractDashboard {
             this.handleFileUpload(e);
         });
 
-        // Filter handlers
         document.getElementById('typeFilter').addEventListener('change', (e) => {
             this.filters.type = e.target.value;
-            this.applyFilters();
+            this.applyFiltersDebounced();
         });
 
         document.getElementById('statusFilter').addEventListener('change', (e) => {
             this.filters.status = e.target.value;
-            this.applyFilters();
+            this.applyFiltersDebounced();
         });
 
         document.getElementById('companyFilter').addEventListener('change', (e) => {
             this.filters.company = e.target.value;
-            this.applyFilters();
+            this.applyFiltersDebounced();
         });
 
-        // Reset filters
+        const relevanciaFilterEl = document.getElementById('relevanciaFilter');
+        if (relevanciaFilterEl) {
+            relevanciaFilterEl.addEventListener('change', (e) => {
+                this.filters.relevancia = e.target.value;
+                this.applyFiltersDebounced();
+            });
+        }
+
         document.getElementById('resetFilters').addEventListener('click', () => {
             this.resetAllFilters();
         });
 
-        // Stats card filters
         document.querySelectorAll('.stat-card').forEach(card => {
             card.addEventListener('click', (e) => {
                 this.filterByCard(card.dataset.filter);
             });
         });
 
-        // Period filter buttons
         document.querySelectorAll('.filter-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
-                // Remove active class from all buttons
                 document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-                // Add active class to clicked button
                 btn.classList.add('active');
-                // Apply filter
                 this.filterByCard(btn.dataset.period);
             });
         });
@@ -129,8 +130,7 @@ class ContractDashboard {
     processData(rawData) {
         const headers = rawData[0];
         const rows = rawData.slice(1);
-
-        // Mapear índices das colunas
+        
         const columnMap = {
             empresa: headers.findIndex(h => h === 'Empresa'),
             contrato: headers.findIndex(h => h === 'Contrato'),
@@ -140,6 +140,13 @@ class ContractDashboard {
             fim: headers.findIndex(h => h === 'Fim da validade'),
             status: headers.findIndex(h => h === 'Status atual')
         };
+
+        const relevanciaIdx = this.findColumnIndex(headers, [
+            'Relevância avaliação',
+            'Relevancia avaliacao',
+            'Relevância',
+            'Relevancia'
+        ]);
 
         this.data = rows.map(row => {
             const fimValidade = this.parseExcelDate(row[columnMap.fim]);
@@ -153,6 +160,7 @@ class ContractDashboard {
                 inicio: inicioContrato,
                 fim: fimValidade,
                 status: row[columnMap.status] || '',
+                relevancia: relevanciaIdx >= 0 ? String(row[relevanciaIdx] || '').trim() : '',
                 tipo: this.extractFirstWord(row[columnMap.denomTipo] || ''),
                 diasParaVencer: this.calculateDaysToExpire(fimValidade),
                 categoria: this.categorizeByExpiration(fimValidade)
@@ -166,19 +174,15 @@ class ContractDashboard {
     parseExcelDate(excelDate) {
         if (!excelDate) return null;
         
-        // Se já é uma string de data
         if (typeof excelDate === 'string') {
             return new Date(excelDate);
         }
         
-        // Se é um número serial do Excel
         if (typeof excelDate === 'number') {
-            // Excel epoch: 1 de janeiro de 1900 (mas considera 1900 como ano bissexto erroneamente)
-            const excelEpoch = new Date(1899, 11, 30); // 30 de dezembro de 1899
+            const excelEpoch = new Date(1899, 11, 30);
             return new Date(excelEpoch.getTime() + excelDate * 24 * 60 * 60 * 1000);
         }
         
-        // Se é um objeto Date
         if (excelDate instanceof Date) {
             return excelDate;
         }
@@ -207,11 +211,9 @@ class ContractDashboard {
     }
 
     updateFilters() {
-        // Atualizar filtros de tipo
         const types = [...new Set(this.data.map(item => item.tipo))].sort();
         const typeSelect = document.getElementById('typeFilter');
         
-        // Limpar opções exceto a primeira (Todos)
         typeSelect.innerHTML = '<option value="all">Todos os Tipos</option>';
         
         types.forEach(type => {
@@ -221,7 +223,6 @@ class ContractDashboard {
             typeSelect.appendChild(option);
         });
 
-        // Atualizar filtros de empresa
         const companies = [...new Set(this.data.map(item => item.empresa))].sort();
         const companySelect = document.getElementById('companyFilter');
         
@@ -233,18 +234,27 @@ class ContractDashboard {
             option.textContent = company;
             companySelect.appendChild(option);
         });
+
+        const relevancias = [...new Set(this.data.map(item => item.relevancia).filter(v => v && v.trim() !== ''))].sort();
+        const relevanciaSelect = document.getElementById('relevanciaFilter');
+        if (relevanciaSelect) {
+            relevanciaSelect.innerHTML = '<option value="all">Todas</option>';
+            relevancias.forEach(val => {
+                const option = document.createElement('option');
+                option.value = val;
+                option.textContent = val;
+                relevanciaSelect.appendChild(option);
+            });
+        }
     }
 
     filterByCard(filterType) {
-        // Remove active class from all cards
         document.querySelectorAll('.stat-card').forEach(card => {
             card.classList.remove('active');
         });
 
-        // Add active class to clicked card
         document.querySelector(`[data-filter="${filterType}"]`).classList.add('active');
 
-        // Apply filter
         switch(filterType) {
             case 'all':
                 this.filteredData = [...this.data];
@@ -262,7 +272,6 @@ class ContractDashboard {
                 break;
         }
 
-        // Reset sidebar filters
         document.getElementById('typeFilter').value = 'all';
         document.getElementById('statusFilter').value = 'all';
         document.getElementById('companyFilter').value = 'all';
@@ -277,21 +286,19 @@ class ContractDashboard {
         document.getElementById('statusFilter').value = 'all';
         document.getElementById('companyFilter').value = 'all';
         
-        // Remove active class from all stat cards
         document.querySelectorAll('.stat-card').forEach(card => {
             card.classList.remove('active');
         });
         
-        // Remove active class from all filter buttons
         document.querySelectorAll('.filter-btn').forEach(btn => {
             btn.classList.remove('active');
         });
         
-        // Reset filters object
         this.filters = {
             type: null,
             status: null,
-            company: null
+            company: null,
+            relevancia: null
         };
         
         this.applyFilters();
@@ -302,19 +309,35 @@ class ContractDashboard {
             const typeMatch = !this.filters.type || this.filters.type === 'all' || item.tipo === this.filters.type;
             const statusMatch = !this.filters.status || this.filters.status === 'all' || item.categoria === this.filters.status;
             const companyMatch = !this.filters.company || this.filters.company === 'all' || item.empresa === this.filters.company;
+            const relevanciaMatch = !this.filters.relevancia || this.filters.relevancia === 'all' || item.relevancia === this.filters.relevancia;
             
-            return typeMatch && statusMatch && companyMatch;
+            return typeMatch && statusMatch && companyMatch && relevanciaMatch;
         });
         
-        // Manter cópia dos dados filtrados originais para referência
         this.originalFilteredData = [...this.filteredData];
         
-        // Remove active class from stat cards when using sidebar filters
         document.querySelectorAll('.stat-card').forEach(card => {
             card.classList.remove('active');
         });
         
-        this.renderAll();
+        this.scheduleRender();
+    }
+
+    debounce(fn, delay) {
+        let timer = null;
+        return (...args) => {
+            clearTimeout(timer);
+            timer = setTimeout(() => fn.apply(this, args), delay);
+        };
+    }
+
+    scheduleRender() {
+        if (this._renderScheduled) return;
+        this._renderScheduled = true;
+        requestAnimationFrame(() => {
+            this._renderScheduled = false;
+            this.renderAll();
+        });
     }
 
     renderAll() {
@@ -343,39 +366,56 @@ class ContractDashboard {
     }
 
     renderStats() {
-        const total = this.filteredData.length;
-        const expired = this.filteredData.filter(item => item.categoria === 'vencidos').length;
-        const soonExpiring = this.filteredData.filter(item => item.diasParaVencer <= 30 && item.diasParaVencer >= 0).length;
-        const active = this.filteredData.filter(item => item.diasParaVencer > 30).length;
-        
-        document.getElementById('totalContractsCard').textContent = total;
-        document.getElementById('expiredContractsCard').textContent = expired;
-        document.getElementById('soonExpiringCard').textContent = soonExpiring;
-        document.getElementById('activeContractsCard').textContent = active;
+        const counts = this.filteredData.reduce((acc, item) => {
+            acc.total++;
+            if (item.categoria === 'vencidos') acc.expired++;
+            else if (item.diasParaVencer <= 30 && item.diasParaVencer >= 0) acc.soonExpiring++;
+            else if (item.diasParaVencer > 30) acc.active++;
+            return acc;
+        }, { total: 0, expired: 0, soonExpiring: 0, active: 0 });
+
+        document.getElementById('totalContractsCard').textContent = counts.total;
+        document.getElementById('expiredContractsCard').textContent = counts.expired;
+        document.getElementById('soonExpiringCard').textContent = counts.soonExpiring;
+        document.getElementById('activeContractsCard').textContent = counts.active;
     }
 
-    // Método para destruir gráficos quando necessário
+    findColumnIndex(headers, variants) {
+        const normalized = headers.map(h => this.normalizeHeader(String(h || '')));
+        for (const v of variants) {
+            const idx = normalized.indexOf(this.normalizeHeader(v));
+            if (idx !== -1) return idx;
+        }
+        return -1;
+    }
+
+    normalizeHeader(str) {
+        return str
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9 ]/g, '')
+            .replace(/\s+/g, ' ') // collapse spaces
+            .trim();
+    }
+
     destroyCharts() {
         if (window.chartManager) {
             window.chartManager.destroyCharts();
         }
     }
 
-    // Método para integração com módulos externos
     initializeModules() {
-        // Inicializar ChartManager
         if (typeof ChartManager !== 'undefined') {
             window.chartManager = new ChartManager();
         }
         
-        // Inicializar TimelineTableManager
         if (typeof TimelineTableManager !== 'undefined') {
             window.timelineTableManager = new TimelineTableManager();
         }
     }
 }
 
-// Inicializar dashboard quando a página carregar
 document.addEventListener('DOMContentLoaded', () => {
     window.dashboard = new ContractDashboard();
     window.dashboard.initializeModules();

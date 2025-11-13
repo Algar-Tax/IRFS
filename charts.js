@@ -1,4 +1,3 @@
-// Charts Module - Gestão de Gráficos do Dashboard
 class ChartManager {
     constructor() {
         this.charts = {};
@@ -6,20 +5,16 @@ class ChartManager {
     }
 
     bindEvents() {
-        // Sem eventos de controle necessários
     }
 
-    // Renderizar todos os gráficos
     renderCharts(filteredData) {
         this.renderTypeChart(filteredData);
         this.renderExpirationChart(filteredData);
     }
 
-    // Gráfico de distribuição por tipo
     renderTypeChart(filteredData) {
         const ctx = document.getElementById('typeChart').getContext('2d');
         
-        // Destruir gráfico anterior se existir
         if (this.charts.typeChart) {
             this.charts.typeChart.destroy();
         }
@@ -50,7 +45,7 @@ class ChartManager {
                 responsive: true,
                 maintainAspectRatio: false,
                 animation: {
-                    duration: 0 // Desabilitar animações para evitar loops
+                    duration: 0
                 },
                 plugins: {
                     legend: {
@@ -118,7 +113,6 @@ class ChartManager {
         });
     }
 
-    // Gráfico de vencimentos por período
     renderExpirationChart(filteredData) {
         const ctx = document.getElementById('expirationChart').getContext('2d');
         
@@ -129,11 +123,11 @@ class ChartManager {
         const categories = ['vencidos', '1semana', '1mes', '2meses', '3meses'];
         const labels = ['Vencidos', '1 Semana', '1 Mês', '2 Meses', '3 Meses'];
         const colors = [
-            '#dc2626', // Vermelho - Vencidos
-            '#f59e0b', // Laranja - 1 Semana
-            '#fbbf24', // Amarelo - 1 Mês
-            '#3b82f6', // Azul claro - 2 Meses
-            '#2563eb'  // Azul - 3 Meses
+            '#dc2626',
+            '#f59e0b',
+            '#fbbf24',
+            '#3b82f6',
+            '#2563eb'
         ];
         
         const data = categories.map(cat => 
@@ -229,10 +223,6 @@ class ChartManager {
         });
     }
 
-    // Alternar tipo de gráfico
-
-
-    // Destruir todos os gráficos
     destroyCharts() {
         Object.values(this.charts).forEach(chart => {
             if (chart && typeof chart.destroy === 'function') {
@@ -242,23 +232,20 @@ class ChartManager {
         this.charts = {};
     }
 
-    // Gerar paleta de cores profissional
     generateColors(count) {
-        // Paleta profissional em tons de azul, cinza e verde
         const colors = [
-            '#2563eb', // Azul profissional
-            '#64748b', // Cinza azulado
-            '#059669', // Verde corporativo
-            '#dc2626', // Vermelho corporativo
-            '#d97706', // Laranja corporativo
-            '#7c3aed', // Roxo corporativo
-            '#0891b2', // Ciano corporativo
-            '#65a30d', // Verde oliva
-            '#be123c', // Rosa corporativo
-            '#0f766e'  // Verde água
+            '#2563eb',
+            '#64748b',
+            '#059669',
+            '#dc2626',
+            '#d97706',
+            '#7c3aed',
+            '#0891b2',
+            '#65a30d',
+            '#be123c',
+            '#0f766e'
         ];
         
-        // Se precisar de mais cores, gerar tons intermediários
         if (count > colors.length) {
             const baseColors = ['#2563eb', '#64748b', '#059669', '#dc2626', '#d97706'];
             const generated = [];
@@ -275,7 +262,6 @@ class ChartManager {
         return colors.slice(0, count);
     }
 
-    // Ajustar brilho da cor
     adjustColorBrightness(color, amount) {
         const usePound = color[0] === '#';
         const col = usePound ? color.slice(1) : color;
@@ -292,7 +278,6 @@ class ChartManager {
         return (usePound ? '#' : '') + (r << 16 | g << 8 | b).toString(16).padStart(6, '0');
     }
 
-    // Redimensionar gráficos quando necessário
     resizeCharts() {
         Object.values(this.charts).forEach(chart => {
             if (chart && typeof chart.resize === 'function') {
@@ -302,10 +287,8 @@ class ChartManager {
     }
 }
 
-// Instância global do gerenciador de gráficos
 window.chartManager = new ChartManager();
 
-// Redimensionar gráficos quando a janela for redimensionada
 window.addEventListener('resize', () => {
     if (window.chartManager) {
         window.chartManager.resizeCharts();
