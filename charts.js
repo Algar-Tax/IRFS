@@ -8,8 +8,9 @@ class ChartManager {
     }
 
     renderCharts(filteredData) {
-        this.renderTypeChart(filteredData);
-        this.renderExpirationChart(filteredData);
+        const grouped = this.groupByContract(filteredData);
+        this.renderTypeChart(grouped);
+        this.renderExpirationChart(grouped);
     }
 
     renderTypeChart(filteredData) {
@@ -19,13 +20,16 @@ class ChartManager {
             this.charts.typeChart.destroy();
         }
         
-        const typeData = {};
+        const typeCounts = {};
+        const typeValues = {};
         filteredData.forEach(item => {
-            typeData[item.tipo] = (typeData[item.tipo] || 0) + 1;
+            const key = item.tipo || '';
+            typeCounts[key] = (typeCounts[key] || 0) + 1;
+            typeValues[key] = (typeValues[key] || 0) + (item.__adjustedMontante || 0);
         });
-        
-        const labels = Object.keys(typeData);
-        const data = Object.values(typeData);
+        const labels = Object.keys(typeCounts);
+        const data = labels.map(l => typeCounts[l]);
+        const values = labels.map(l => typeValues[l]);
         const colors = this.generateColors(labels.length);
         
         const chartType = 'doughnut';
@@ -68,10 +72,11 @@ class ChartManager {
                         cornerRadius: 8,
                         displayColors: true,
                         callbacks: {
-                            label: function(context) {
+                            label: (context) => {
                                 const total = context.dataset.data.reduce((a, b) => a + b, 0);
                                 const percentage = ((context.parsed * 100) / total).toFixed(1);
-                                return `${context.label}: ${context.parsed} (${percentage}%)`;
+                                const val = values[context.dataIndex] || 0;
+                                return `${context.label}: ${context.parsed} (${percentage}%) • ${this.formatCurrency(val)}`;
                             }
                         }
                     }
@@ -120,29 +125,30 @@ class ChartManager {
             this.charts.expirationChart.destroy();
         }
         
-        const categories = ['vencidos', '1semana', '1mes', '2meses', '3meses'];
-        const labels = ['Vencidos', '1 Semana', '1 Mês', '2 Meses', '3 Meses'];
+        const categories = ['vencidos', '1mes', '2meses', '3meses'];
+        const labels = ['Vencidos', 'Até 30 dias', '30–60 dias', '>60 dias'];
         const colors = [
             '#dc2626',
-            '#f59e0b',
             '#fbbf24',
             '#3b82f6',
             '#2563eb'
         ];
         
-        const data = categories.map(cat => 
-            filteredData.filter(item => item.categoria === cat).length
+        const counts = categories.map(cat => filteredData.filter(item => item.categoria === cat).length);
+        const values = categories.map(cat => filteredData
+            .filter(item => item.categoria === cat)
+            .reduce((acc, it) => acc + (it.__adjustedMontante || 0), 0)
         );
         
-        const maxValue = Math.max(...data);
+        const maxValue = Math.max(...counts);
         
-        this.charts.expirationChart = new Chart(ctx, {
+        const chart = new Chart(ctx, {
             type: 'bar',
             data: {
                 labels: labels,
                 datasets: [{
                     label: 'Quantidade de Contratos',
-                    data: data,
+                    data: counts,
                     backgroundColor: colors,
                     borderRadius: 8,
                     borderSkipped: false,
@@ -156,7 +162,11 @@ class ChartManager {
                     duration: 300,
                     easing: 'easeOutQuart'
                 },
+                layout: {
+                    padding: { top: 40 }
+                },
                 plugins: {
+                    customBarLabels: true,
                     legend: {
                         display: false
                     },
@@ -172,10 +182,12 @@ class ChartManager {
                             title: function(context) {
                                 return `Período: ${context[0].label}`;
                             },
-                            label: function(context) {
+                            label: (context) => {
                                 const total = context.dataset.data.reduce((a, b) => a + b, 0);
                                 const percentage = total > 0 ? ((context.parsed.y * 100) / total).toFixed(1) : '0';
-                                return `Contratos: ${context.parsed.y} (${percentage}%)`;
+                                const idx = context.dataIndex;
+                                const val = values[idx] || 0;
+                                return `Contratos: ${context.parsed.y} (${percentage}%) • ${this.formatCurrency(val)}`;
                             }
                         }
                     }
@@ -221,6 +233,39 @@ class ChartManager {
                 }
             }
         });
+        chart.$labelsData = { counts, values, labels };
+        this.charts.expirationChart = chart;
+    }
+
+    groupByContract(data) {
+        const map = new Map();
+        for (const it of data) {
+            const key = `${it.empresa || ''}|${it.contrato || ''}`;
+            const v = typeof it.montanteCondicaoNumeric === 'number' ? it.montanteCondicaoNumeric : 0;
+            if (!map.has(key)) {
+                map.set(key, { items: [it], sum: v });
+            } else {
+                const obj = map.get(key);
+                obj.items.push(it);
+                obj.sum += v;
+            }
+        }
+        const out = [];
+        for (const [, obj] of map) {
+            const rep = obj.items[0];
+            const adjusted = obj.items.length > 0 ? obj.sum / obj.items.length : obj.sum;
+            const clone = { ...rep, __adjustedMontante: adjusted };
+            out.push(clone);
+        }
+        return out;
+    }
+
+    formatCurrency(value) {
+        try {
+            return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
+        } catch {
+            return `R$ ${(value || 0).toFixed(2)}`;
+        }
     }
 
     destroyCharts() {
@@ -292,5 +337,34 @@ window.chartManager = new ChartManager();
 window.addEventListener('resize', () => {
     if (window.chartManager) {
         window.chartManager.resizeCharts();
+    }
+
+});
+
+Chart.register({
+    id: 'customBarLabels',
+    afterDatasetsDraw(chart, args, opts) {
+        if (!chart.options.plugins || chart.options.plugins.customBarLabels !== true) return;
+        const data = chart.$labelsData;
+        if (!data) return;
+        const { ctx } = chart;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#111827';
+        ctx.font = '11px system-ui, -apple-system, Segoe UI, Roboto';
+        const meta = chart.getDatasetMeta(0);
+        meta.data.forEach((bar, i) => {
+            const p = bar.tooltipPosition();
+            const count = data.counts[i] || 0;
+            const val = data.values[i] || 0;
+            const text1 = String(count);
+            const text2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
+            ctx.fillText(text1, p.x, p.y - 4);
+            ctx.fillStyle = '#6b7280';
+            ctx.fillText(text2, p.x, p.y - 18);
+            ctx.fillStyle = '#111827';
+        });
+        ctx.restore();
     }
 });

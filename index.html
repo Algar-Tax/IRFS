@@ -22,6 +22,14 @@
                     </svg>
                     Importar Excel
                 </button>
+                <button class="btn-success" id="exportGlobalBtn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7,10 12,15 17,10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    Exportar Excel
+                </button>
             </div>
         </header>
 
@@ -44,7 +52,6 @@
                     <select id="statusFilter" class="filter-select">
                         <option value="all">Todos os Status</option>
                         <option value="vencidos">Vencidos</option>
-                        <option value="1semana">Vence em 1 semana</option>
                         <option value="1mes">Vence em 1 mês</option>
                         <option value="2meses">Vence em 2 meses</option>
                         <option value="3meses">Vence em 3 meses</option>
@@ -62,6 +69,27 @@
                 <div class="filter-group">
                     <label class="filter-label">Relevância Avaliação</label>
                     <select id="relevanciaFilter" class="filter-select">
+                        <option value="all">Todas</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label class="filter-label">Tipo Renovação</label>
+                    <select id="tipoRenovacaoFilter" class="filter-select">
+                        <option value="all">Todos</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label class="filter-label">Forma de Pagamento</label>
+                    <select id="formaPagamentoFilter" class="filter-select">
+                        <option value="all">Todas</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label class="filter-label">Modalidade de Pagamento</label>
+                    <select id="modalidadePagamentoFilter" class="filter-select">
                         <option value="all">Todas</option>
                     </select>
                 </div>
@@ -127,7 +155,7 @@
                             </div>
                             <div class="stat-content">
                                 <span class="stat-number" id="soonExpiringCard">0</span>
-                                <span class="stat-text">Vencendo em 30 dias</span>
+                                <span class="stat-text">Vencendo até 30 dias</span>
                             </div>
                         </div>
                         
@@ -144,18 +172,7 @@
                         </div>
                     </section>
 
-                    <section class="timeline-section">
-                        <div class="section-header">
-                            <h3>Timeline de Contratos</h3>
-                            <div class="timeline-filters">
-                                <button class="timeline-filter active" data-filter="all">Todos</button>
-                                <button class="timeline-filter" data-filter="active">Ativos</button>
-                                <button class="timeline-filter" data-filter="expiring">Vencendo</button>
-                            </div>
-                        </div>
-                        <div class="timeline-container" id="timelineContainer">
-                        </div>
-                    </section>
+                    
 
                     <section class="charts-section">
                         <div class="chart-card">
@@ -182,14 +199,7 @@
                             <h3>Lista de Contratos</h3>
                             <div class="table-controls">
                                 <input type="text" id="tableSearch" placeholder="Buscar contratos..." class="search-input">
-                                <button class="btn-secondary" id="exportBtn">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                        <polyline points="7,10 12,15 17,10"></polyline>
-                                        <line x1="12" y1="15" x2="12" y2="3"></line>
-                                    </svg>
-                                    Exportar CSV
-                                </button>
+                                <span id="resultsCounter" class="results-counter"></span>
                             </div>
                         </div>
                         <div class="table-wrapper">
@@ -210,6 +220,7 @@
                                 </tbody>
                             </table>
                         </div>
+                        <div class="pagination" id="paginationControls"></div>
                     </section>
                 </div>
             </main>

@@ -3,9 +3,10 @@ class ContractDashboard {
         this.data = [];
         this.filteredData = [];
         this.originalFilteredData = [];
-        this.filters = { type: '', status: '', company: '', relevancia: '' };
+        this.rawHeaders = [];
         this.applyFiltersDebounced = this.debounce(() => this.applyFilters(), 120);
         this._renderScheduled = false;
+        this.filters = { type: '', status: '', company: '', relevancia: '', tipoRenovacao: '', formaPagamento: '', modalidadePagamento: '' };
         this.init();
         this.initializeModules();
     }
@@ -13,6 +14,7 @@ class ContractDashboard {
     init() {
         this.bindEvents();
         this.showEmptyState();
+        this.autoLoadDefaultExcel();
     }
 
     bindEvents() {
@@ -27,6 +29,13 @@ class ContractDashboard {
         document.getElementById('fileInput').addEventListener('change', (e) => {
             this.handleFileUpload(e);
         });
+
+        const exportGlobalBtn = document.getElementById('exportGlobalBtn');
+        if (exportGlobalBtn) {
+            exportGlobalBtn.addEventListener('click', () => {
+                if (window.timelineTableManager) window.timelineTableManager.exportToExcel();
+            });
+        }
 
         document.getElementById('typeFilter').addEventListener('change', (e) => {
             this.filters.type = e.target.value;
@@ -47,6 +56,30 @@ class ContractDashboard {
         if (relevanciaFilterEl) {
             relevanciaFilterEl.addEventListener('change', (e) => {
                 this.filters.relevancia = e.target.value;
+                this.applyFiltersDebounced();
+            });
+        }
+
+        const tipoRenovacaoEl = document.getElementById('tipoRenovacaoFilter');
+        if (tipoRenovacaoEl) {
+            tipoRenovacaoEl.addEventListener('change', (e) => {
+                this.filters.tipoRenovacao = e.target.value;
+                this.applyFiltersDebounced();
+            });
+        }
+
+        const formaPagamentoEl = document.getElementById('formaPagamentoFilter');
+        if (formaPagamentoEl) {
+            formaPagamentoEl.addEventListener('change', (e) => {
+                this.filters.formaPagamento = e.target.value;
+                this.applyFiltersDebounced();
+            });
+        }
+
+        const modalidadePagamentoEl = document.getElementById('modalidadePagamentoFilter');
+        if (modalidadePagamentoEl) {
+            modalidadePagamentoEl.addEventListener('change', (e) => {
+                this.filters.modalidadePagamento = e.target.value;
                 this.applyFiltersDebounced();
             });
         }
@@ -130,6 +163,7 @@ class ContractDashboard {
     processData(rawData) {
         const headers = rawData[0];
         const rows = rawData.slice(1);
+        this.rawHeaders = headers;
         
         const columnMap = {
             empresa: headers.findIndex(h => h === 'Empresa'),
@@ -148,6 +182,26 @@ class ContractDashboard {
             'Relevancia'
         ]);
 
+        const tipoRenovacaoIdx = this.findColumnIndex(headers, [
+            'Tipo Renovação',
+            'Tipo Renovacao'
+        ]);
+
+        const formaPagamentoIdx = this.findColumnIndex(headers, [
+            'Forma de pagamento',
+            'Forma de Pagamento'
+        ]);
+
+        const modalidadePagamentoIdx = this.findColumnIndex(headers, [
+            'Modalidade de Pagamento',
+            'Denom.modalid.pgto.'
+        ]);
+
+        const montanteCondicaoIdx = this.findColumnIndex(headers, [
+            'Montante de condição',
+            'Montante de condicao'
+        ]);
+
         this.data = rows.map(row => {
             const fimValidade = this.parseExcelDate(row[columnMap.fim]);
             const inicioContrato = this.parseExcelDate(row[columnMap.inicio]);
@@ -161,9 +215,15 @@ class ContractDashboard {
                 fim: fimValidade,
                 status: row[columnMap.status] || '',
                 relevancia: relevanciaIdx >= 0 ? String(row[relevanciaIdx] || '').trim() : '',
+                tipoRenovacao: tipoRenovacaoIdx >= 0 ? String(row[tipoRenovacaoIdx] || '').trim() : '',
+                formaPagamento: formaPagamentoIdx >= 0 ? String(row[formaPagamentoIdx] || '').trim() : '',
+                modalidadePagamento: modalidadePagamentoIdx >= 0 ? String(row[modalidadePagamentoIdx] || '').trim() : '',
+                montanteCondicao: montanteCondicaoIdx >= 0 ? row[montanteCondicaoIdx] : '',
+                montanteCondicaoNumeric: montanteCondicaoIdx >= 0 ? this.parseCurrency(row[montanteCondicaoIdx]) : 0,
                 tipo: this.extractFirstWord(row[columnMap.denomTipo] || ''),
                 diasParaVencer: this.calculateDaysToExpire(fimValidade),
-                categoria: this.categorizeByExpiration(fimValidade)
+                categoria: this.categorizeByExpiration(fimValidade),
+                rawRow: row
             };
         }).filter(item => item.contrato && item.fim);
 
@@ -204,10 +264,19 @@ class ContractDashboard {
     categorizeByExpiration(endDate) {
         const days = this.calculateDaysToExpire(endDate);
         if (days < 0) return 'vencidos';
-        if (days <= 7) return '1semana';
         if (days <= 30) return '1mes';
         if (days <= 60) return '2meses';
         return '3meses';
+    }
+
+    parseCurrency(value) {
+        if (value === null || value === undefined) return 0;
+        if (typeof value === 'number') return value;
+        const s = String(value).trim();
+        if (!s) return 0;
+        const cleaned = s.replace(/[^0-9.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(/,/g, '.');
+        const n = parseFloat(cleaned);
+        return isNaN(n) ? 0 : n;
     }
 
     updateFilters() {
@@ -244,6 +313,42 @@ class ContractDashboard {
                 option.value = val;
                 option.textContent = val;
                 relevanciaSelect.appendChild(option);
+            });
+        }
+
+        const tipoRenovacoes = [...new Set(this.data.map(item => item.tipoRenovacao).filter(v => v && v.trim() !== ''))].sort();
+        const tipoRenovacaoSelect = document.getElementById('tipoRenovacaoFilter');
+        if (tipoRenovacaoSelect) {
+            tipoRenovacaoSelect.innerHTML = '<option value="all">Todos</option>';
+            tipoRenovacoes.forEach(val => {
+                const option = document.createElement('option');
+                option.value = val;
+                option.textContent = val;
+                tipoRenovacaoSelect.appendChild(option);
+            });
+        }
+
+        const formasPagamento = [...new Set(this.data.map(item => item.formaPagamento).filter(v => v && v.trim() !== ''))].sort();
+        const formaPagamentoSelect = document.getElementById('formaPagamentoFilter');
+        if (formaPagamentoSelect) {
+            formaPagamentoSelect.innerHTML = '<option value="all">Todas</option>';
+            formasPagamento.forEach(val => {
+                const option = document.createElement('option');
+                option.value = val;
+                option.textContent = val;
+                formaPagamentoSelect.appendChild(option);
+            });
+        }
+
+        const modalidadesPagamento = [...new Set(this.data.map(item => item.modalidadePagamento).filter(v => v && v.trim() !== ''))].sort();
+        const modalidadePagamentoSelect = document.getElementById('modalidadePagamentoFilter');
+        if (modalidadePagamentoSelect) {
+            modalidadePagamentoSelect.innerHTML = '<option value="all">Todas</option>';
+            modalidadesPagamento.forEach(val => {
+                const option = document.createElement('option');
+                option.value = val;
+                option.textContent = val;
+                modalidadePagamentoSelect.appendChild(option);
             });
         }
     }
@@ -285,6 +390,10 @@ class ContractDashboard {
         document.getElementById('typeFilter').value = 'all';
         document.getElementById('statusFilter').value = 'all';
         document.getElementById('companyFilter').value = 'all';
+        const r = document.getElementById('relevanciaFilter'); if (r) r.value = 'all';
+        const tr = document.getElementById('tipoRenovacaoFilter'); if (tr) tr.value = 'all';
+        const fp = document.getElementById('formaPagamentoFilter'); if (fp) fp.value = 'all';
+        const mp = document.getElementById('modalidadePagamentoFilter'); if (mp) mp.value = 'all';
         
         document.querySelectorAll('.stat-card').forEach(card => {
             card.classList.remove('active');
@@ -298,7 +407,10 @@ class ContractDashboard {
             type: null,
             status: null,
             company: null,
-            relevancia: null
+            relevancia: null,
+            tipoRenovacao: null,
+            formaPagamento: null,
+            modalidadePagamento: null
         };
         
         this.applyFilters();
@@ -307,11 +419,14 @@ class ContractDashboard {
     applyFilters() {
         this.filteredData = this.data.filter(item => {
             const typeMatch = !this.filters.type || this.filters.type === 'all' || item.tipo === this.filters.type;
-            const statusMatch = !this.filters.status || this.filters.status === 'all' || item.categoria === this.filters.status;
+            const statusMatch = !this.filters.status || this.filters.status === 'all' || (this.filters.status === 'futuros' ? item.diasParaVencer > 0 : item.categoria === this.filters.status);
             const companyMatch = !this.filters.company || this.filters.company === 'all' || item.empresa === this.filters.company;
             const relevanciaMatch = !this.filters.relevancia || this.filters.relevancia === 'all' || item.relevancia === this.filters.relevancia;
+            const tipoRenovacaoMatch = !this.filters.tipoRenovacao || this.filters.tipoRenovacao === 'all' || item.tipoRenovacao === this.filters.tipoRenovacao;
+            const formaPagamentoMatch = !this.filters.formaPagamento || this.filters.formaPagamento === 'all' || item.formaPagamento === this.filters.formaPagamento;
+            const modalidadePagamentoMatch = !this.filters.modalidadePagamento || this.filters.modalidadePagamento === 'all' || item.modalidadePagamento === this.filters.modalidadePagamento;
             
-            return typeMatch && statusMatch && companyMatch && relevanciaMatch;
+            return typeMatch && statusMatch && companyMatch && relevanciaMatch && tipoRenovacaoMatch && formaPagamentoMatch && modalidadePagamentoMatch;
         });
         
         this.originalFilteredData = [...this.filteredData];
@@ -343,7 +458,6 @@ class ContractDashboard {
     renderAll() {
         this.renderStats();
         this.renderCharts();
-        this.renderTimeline();
         this.renderTable();
     }
 
@@ -353,11 +467,7 @@ class ContractDashboard {
         }
     }
 
-    renderTimeline() {
-        if (window.timelineTableManager) {
-            window.timelineTableManager.renderTimeline(this.filteredData);
-        }
-    }
+    renderTimeline() {}
 
     renderTable() {
         if (window.timelineTableManager) {
@@ -366,7 +476,16 @@ class ContractDashboard {
     }
 
     renderStats() {
-        const counts = this.filteredData.reduce((acc, item) => {
+        const unique = (() => {
+            const set = new Set();
+            const arr = [];
+            for (const it of this.filteredData) {
+                const k = `${it.empresa || ''}|${it.contrato || ''}`;
+                if (!set.has(k)) { set.add(k); arr.push(it); }
+            }
+            return arr;
+        })();
+        const counts = unique.reduce((acc, item) => {
             acc.total++;
             if (item.categoria === 'vencidos') acc.expired++;
             else if (item.diasParaVencer <= 30 && item.diasParaVencer >= 0) acc.soonExpiring++;
@@ -409,10 +528,26 @@ class ContractDashboard {
         if (typeof ChartManager !== 'undefined') {
             window.chartManager = new ChartManager();
         }
-        
-        if (typeof TimelineTableManager !== 'undefined') {
+        if (typeof TimelineTableManager !== 'undefined' && !window.timelineTableManager) {
             window.timelineTableManager = new TimelineTableManager();
         }
+    }
+
+    async autoLoadDefaultExcel() {
+        try {
+            const res = await fetch('bi_irfs_24_11_2025_16_14_19.xlsx');
+            if (!res.ok) return;
+            this.showLoading();
+            const buf = await res.arrayBuffer();
+            const data = new Uint8Array(buf);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+            this.processData(jsonData);
+            this.showDashboard();
+            this.renderAll();
+        } catch {}
     }
 }
 

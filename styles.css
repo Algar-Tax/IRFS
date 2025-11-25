@@ -57,6 +57,28 @@
   --header-height: 80px;
 }
 
+.btn-success {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  background: var(--success);
+  color: var(--white);
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-success:hover {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -547,7 +569,7 @@ body {
 
 .chart-container {
   padding: var(--space-6);
-  height: 200px;
+  height: 260px;
   position: relative;
 }
 

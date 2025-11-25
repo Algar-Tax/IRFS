@@ -1,6 +1,9 @@
 class TimelineTableManager {
     constructor() {
         this.currentSort = { column: null, direction: 'asc' };
+        this.pageSize = 100;
+        this.currentPage = 1;
+        this.filteredTableData = null;
         this.bindEvents();
     }
 
@@ -27,7 +30,7 @@ class TimelineTableManager {
         const exportBtn = document.getElementById('exportBtn');
         if (exportBtn) {
             exportBtn.addEventListener('click', () => {
-                this.exportToCSV();
+                this.exportToExcel();
             });
         }
     }
@@ -101,8 +104,8 @@ class TimelineTableManager {
     renderTable(filteredData) {
         const tbody = document.getElementById('tableBody');
         if (!tbody) return;
-        
-        if (filteredData.length === 0) {
+        const baseData = this.filteredTableData ? this.filteredTableData : filteredData;
+        if (!baseData || baseData.length === 0) {
             tbody.innerHTML = `
                 <tr>
                     <td colspan="8" class="table-empty">
@@ -113,8 +116,11 @@ class TimelineTableManager {
             `;
             return;
         }
+        const start = (this.currentPage - 1) * this.pageSize;
+        const end = start + this.pageSize;
+        const pageItems = baseData.slice(start, end);
         
-        tbody.innerHTML = filteredData.map((item, index) => {
+        tbody.innerHTML = pageItems.map((item, index) => {
             const rowClass = index % 2 === 0 ? 'table-row-even' : 'table-row-odd';
             const urgencyClass = this.getUrgencyClass(item.diasParaVencer);
             
@@ -140,7 +146,7 @@ class TimelineTableManager {
                     </td>
                     <td class="table-cell-status">
                         <span class="status-badge ${this.getStatusClass(item.categoria)}">
-                            ${this.getStatusText(item.categoria)}
+                            ${this.getStatusText(item.categoria, item.diasParaVencer)}
                         </span>
                     </td>
                     <td class="table-cell-days">
@@ -152,7 +158,8 @@ class TimelineTableManager {
             `;
         }).join('');
         
-        this.updateResultsCounter(filteredData.length);
+        this.updateResultsCounter(baseData.length);
+        this.renderPagination(baseData.length);
     }
 
     filterTimeline(filter) {
@@ -165,25 +172,28 @@ class TimelineTableManager {
     }
 
     searchTable(query) {
-        const rows = document.querySelectorAll('#tableBody tr');
-        const searchTerm = query.toLowerCase().trim();
-        
+        const searchTerm = String(query || '').toLowerCase().trim();
+        this.currentPage = 1;
+        if (!window.dashboard || !window.dashboard.filteredData) return;
         if (!searchTerm) {
-            rows.forEach(row => {
-                row.style.display = '';
-            });
+            this.filteredTableData = null;
+            this.renderTable(window.dashboard.filteredData);
             return;
         }
-        
-        let visibleCount = 0;
-        rows.forEach(row => {
-            const text = row.textContent.toLowerCase();
-            const isVisible = text.includes(searchTerm);
-            row.style.display = isVisible ? '' : 'none';
-            if (isVisible) visibleCount++;
+        const base = window.dashboard.filteredData;
+        const filtered = base.filter(item => {
+            const text = [
+                item.empresa,
+                item.contrato,
+                item.tipo,
+                item.denominacao,
+                item.relevancia,
+                item.categoria
+            ].map(v => String(v || '').toLowerCase()).join(' ');
+            return text.includes(searchTerm);
         });
-        
-        this.updateResultsCounter(visibleCount);
+        this.filteredTableData = filtered;
+        this.renderTable(window.dashboard.filteredData);
     }
 
     sortTable(column) {
@@ -192,7 +202,8 @@ class TimelineTableManager {
         const direction = this.currentSort.column === column && this.currentSort.direction === 'asc' ? 'desc' : 'asc';
         this.currentSort = { column, direction };
         
-        const sortedData = [...window.dashboard.filteredData].sort((a, b) => {
+        const base = this.filteredTableData ? this.filteredTableData : window.dashboard.filteredData;
+        const sortedData = [...base].sort((a, b) => {
             let aVal = a[column];
             let bVal = b[column];
             
@@ -214,46 +225,86 @@ class TimelineTableManager {
             return direction === 'asc' ? comparison : -comparison;
         });
         
-        window.dashboard.filteredData = sortedData;
-        this.renderTable(sortedData);
+        this.filteredTableData = sortedData;
+        this.renderTable(window.dashboard.filteredData);
         
         this.updateSortIndicators(column, direction);
     }
 
-    exportToCSV() {
-        if (!window.dashboard || !window.dashboard.filteredData) {
+    exportToExcel() {
+        if (!window.dashboard || !window.dashboard.filteredData || !window.dashboard.rawHeaders) {
             alert('Nenhum dado disponível para exportação');
             return;
         }
-        
-        const headers = ['Empresa', 'Contrato', 'Tipo', 'Denominação', 'Início', 'Fim', 'Status', 'Relevância', 'Dias para Vencer'];
-        const rows = window.dashboard.filteredData.map(item => [
-            item.empresa || '',
-            item.contrato || '',
-            item.tipo || '',
-            item.denominacao || '',
-            this.formatDate(item.inicio),
-            this.formatDate(item.fim),
-            this.getStatusText(item.categoria),
-            item.relevancia || '',
-            item.diasParaVencer || 0
-        ]);
-        
-        const csv = [headers, ...rows].map(row => 
-            row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')
-        ).join('\n');
-        
-        const bom = '\uFEFF';
-        const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
-        
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = `contratos_${new Date().toISOString().split('T')[0]}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        
-        this.showExportFeedback();
+        const headers = window.dashboard.rawHeaders.map(h => String(h || ''));
+        const base = this.filteredTableData ? this.filteredTableData : window.dashboard.filteredData;
+        const rows = base.map(item => {
+            const out = new Array(headers.length);
+            const src = Array.isArray(item.rawRow) ? item.rawRow : [];
+            for (let i = 0; i < headers.length; i++) {
+                out[i] = src[i] !== undefined ? src[i] : '';
+            }
+            return out;
+        });
+        const extraHeaders = ['Tipo (classificado)', 'Dias para Vencer', 'Status (sistema)'];
+        const aoa = [headers.concat(extraHeaders), ...rows.map((r, idx) => {
+            const it = base[idx];
+            const tipo = it.tipo || '';
+            const dias = (typeof it.diasParaVencer === 'number') ? it.diasParaVencer : (parseInt(it.diasParaVencer) || 0);
+            const status = this.getStatusText(it.categoria, it.diasParaVencer);
+            return r.concat([tipo, dias, status]);
+        })];
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        const contratoIdx = window.dashboard.findColumnIndex(headers, ['Contrato']);
+        if (contratoIdx >= 0) {
+            for (let r = 1; r < aoa.length; r++) {
+                const addr = XLSX.utils.encode_cell({ r, c: contratoIdx });
+                const val = aoa[r][contratoIdx];
+                ws[addr] = { t: 's', v: String(val) };
+            }
+        }
+        const diasIdx = headers.length + 1;
+        for (let r = 1; r < aoa.length; r++) {
+            const addr = XLSX.utils.encode_cell({ r, c: diasIdx });
+            const val = aoa[r][diasIdx];
+            ws[addr] = { t: 'n', v: Number(val) };
+        }
+        const excelEpoch = new Date(Date.UTC(1899, 11, 30)).getTime();
+        const msPerDay = 24 * 60 * 60 * 1000;
+        const dateVariants = [
+            ['Início do contrato','Inicio do contrato'],
+            ['Fim da validade','Fim da validade'],
+            ['Rescisão em','Rescisao em'],
+            ['Rescisão ativada em','Rescisao ativada em'],
+            ['1º fim do contrato','1o fim do contrato'],
+            ['Ativ.desde','Ativ.desde'],
+            ['Fluxo fin.a partir','Fluxo fin.a partir']
+        ];
+        dateVariants.forEach(vars => {
+            const idx = window.dashboard.findColumnIndex(headers, vars);
+            if (idx >= 0) {
+                for (let r = 1; r < aoa.length; r++) {
+                    const addr = XLSX.utils.encode_cell({ r, c: idx });
+                    const val = aoa[r][idx];
+                    if (val instanceof Date) {
+                        const serial = (val.getTime() - excelEpoch) / msPerDay;
+                        ws[addr] = { t: 'n', v: serial, z: 'dd/mm/yyyy' };
+                    } else if (typeof val === 'number') {
+                        ws[addr] = { t: 'n', v: val, z: 'dd/mm/yyyy' };
+                    } else if (typeof val === 'string') {
+                        const d = new Date(val);
+                        if (!isNaN(d)) {
+                            const serial = (d.getTime() - excelEpoch) / msPerDay;
+                            ws[addr] = { t: 'n', v: serial, z: 'dd/mm/yyyy' };
+                        }
+                    }
+                }
+            }
+        });
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Contratos');
+        XLSX.writeFile(wb, `contratos_${new Date().toISOString().split('T')[0]}.xlsx`);
+        this.showExportFeedback(true);
     }
 
     formatDate(date) {
@@ -281,15 +332,15 @@ class TimelineTableManager {
         return statusMap[category] || 'status-unknown';
     }
 
-    getStatusText(category) {
-        const statusMap = {
-            'vencidos': 'Vencido',
-            '1semana': 'Vence em 1 semana',
-            '1mes': 'Vence em 1 mês',
-            '2meses': 'Vence em 2 meses',
-            '3meses': 'Vence em 3 meses'
-        };
-        return statusMap[category] || 'Indefinido';
+    getStatusText(category, days) {
+        if (category === 'vencidos') return 'Vencido';
+        if (category === '1mes') return 'Vence até 30 dias';
+        if (category === '2meses') return 'Vence em 30–60 dias';
+        if (category === '3meses') {
+            const m = Math.max(4, Math.ceil((parseInt(days) || 0) / 30));
+            return `Mais de 3 meses (${m} meses)`;
+        }
+        return 'Indefinido';
     }
 
     getTimelineStatusClass(item) {
@@ -350,12 +401,12 @@ class TimelineTableManager {
         }
     }
 
-    showExportFeedback() {
+    showExportFeedback(isExcel) {
         const feedback = document.createElement('div');
         feedback.className = 'export-feedback';
         feedback.innerHTML = `
             <i class="fas fa-check-circle"></i>
-            <span>Arquivo CSV exportado com sucesso!</span>
+            <span>Arquivo ${isExcel ? 'Excel' : 'CSV'} exportado com sucesso!</span>
         `;
         
         document.body.appendChild(feedback);
@@ -385,9 +436,25 @@ class TimelineTableManager {
         this.updateSortIndicators('', '');
         
         if (window.dashboard && window.dashboard.originalFilteredData) {
-            window.dashboard.filteredData = [...window.dashboard.originalFilteredData];
+            this.filteredTableData = null;
+            this.currentPage = 1;
             this.renderTable(window.dashboard.filteredData);
         }
+    }
+    renderPagination(total) {
+        const container = document.getElementById('paginationControls');
+        if (!container) return;
+        const pages = Math.max(1, Math.ceil(total / this.pageSize));
+        if (this.currentPage > pages) this.currentPage = pages;
+        const html = [];
+        html.push(`<button class="btn-secondary" data-page="prev">Anterior</button>`);
+        html.push(`<span class="page-indicator">${this.currentPage} / ${pages}</span>`);
+        html.push(`<button class="btn-secondary" data-page="next">Próxima</button>`);
+        container.innerHTML = html.join('');
+        const prev = container.querySelector('[data-page="prev"]');
+        const next = container.querySelector('[data-page="next"]');
+        if (prev) prev.onclick = () => { if (this.currentPage > 1) { this.currentPage--; this.renderTable(window.dashboard.filteredData); } };
+        if (next) next.onclick = () => { if (this.currentPage < pages) { this.currentPage++; this.renderTable(window.dashboard.filteredData); } };
     }
 }
 
